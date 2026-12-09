@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+.vscode/
+.env
+.env.*
+!.env.example
+**/secrets.json
+*.user
+*.suo
+TestResults/
+coverage/
+.DS_Store
