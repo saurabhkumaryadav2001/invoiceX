@@ -7,70 +7,65 @@ namespace InvoiceX.Api.Services;
 
 public sealed class InvoicePdfService
 {
-    public byte[] Generate(Invoice invoice)
+    public byte[] Generate(Invoice invoice, string companyName)
     {
+        // Set QuestPDF license mode according to your organization's eligibility before commercial use.
+        QuestPDF.Settings.License = LicenseType.Community;
+
         return Document.Create(container =>
         {
             container.Page(page =>
             {
+                page.Margin(40);
                 page.Size(PageSizes.A4);
-                page.Margin(36);
                 page.DefaultTextStyle(x => x.FontSize(10));
                 page.Header().Column(column =>
                 {
-                    column.Item().Text("INVOICE").FontSize(26).Bold().FontColor(Colors.Blue.Medium);
-                    column.Item().Text(invoice.InvoiceNumber).FontSize(12).SemiBold();
-                    column.Item().Text($"Issue date: {invoice.IssueDate:dd MMM yyyy}");
-                    if (invoice.DueDate is not null) column.Item().Text($"Due date: {invoice.DueDate:dd MMM yyyy}");
+                    column.Item().Text(companyName).FontSize(20).Bold();
+                    column.Item().Text("INVOICE").FontSize(14).SemiBold();
+                    column.Item().Text($"Invoice No: {invoice.InvoiceNumber}");
+                    column.Item().Text($"Issue date: {invoice.IssueDate:yyyy-MM-dd}");
+                    if (invoice.DueDate.HasValue)
+                        column.Item().Text($"Due date: {invoice.DueDate:yyyy-MM-dd}");
                 });
-                page.Content().PaddingVertical(24).Column(column =>
+                page.Content().PaddingVertical(20).Column(column =>
                 {
-                    column.Spacing(12);
-                    column.Item().Text("Bill To").Bold();
-                    column.Item().Text(invoice.CustomerName).FontSize(13).SemiBold();
-                    if (!string.IsNullOrWhiteSpace(invoice.CustomerEmail)) column.Item().Text(invoice.CustomerEmail);
-                    if (!string.IsNullOrWhiteSpace(invoice.CustomerAddress)) column.Item().Text(invoice.CustomerAddress);
-                    column.Item().Table(table =>
+                    column.Item().Text($"Bill To: {invoice.CustomerName}").SemiBold();
+                    if (!string.IsNullOrWhiteSpace(invoice.CustomerEmail))
+                        column.Item().Text(invoice.CustomerEmail);
+                    column.Item().PaddingTop(15).Table(table =>
                     {
                         table.ColumnsDefinition(columns =>
                         {
                             columns.RelativeColumn(4);
-                            columns.RelativeColumn(1);
-                            columns.RelativeColumn(1.5f);
-                            columns.RelativeColumn(1.5f);
+                            columns.RelativeColumn();
+                            columns.RelativeColumn(2);
+                            columns.RelativeColumn(2);
                         });
                         table.Header(header =>
                         {
-                            header.Cell().Element(Head).Text("Description");
-                            header.Cell().Element(Head).AlignRight().Text("Qty");
-                            header.Cell().Element(Head).AlignRight().Text("Unit price");
-                            header.Cell().Element(Head).AlignRight().Text("Total");
+                            header.Cell().Element(CellStyle).Text("Description");
+                            header.Cell().Element(CellStyle).AlignRight().Text("Qty");
+                            header.Cell().Element(CellStyle).AlignRight().Text("Unit price");
+                            header.Cell().Element(CellStyle).AlignRight().Text("Line total");
+                            static IContainer CellStyle(IContainer c) =>
+                                c.Background(Colors.Grey.Lighten3).Padding(5).DefaultTextStyle(x => x.SemiBold());
                         });
-                        foreach (var line in invoice.Lines)
+                        foreach (var item in invoice.Items)
                         {
-                            table.Cell().Element(Cell).Text(line.Description);
-                            table.Cell().Element(Cell).AlignRight().Text(line.Quantity.ToString("0.###"));
-                            table.Cell().Element(Cell).AlignRight().Text(Money(line.UnitPrice, invoice.Currency));
-                            table.Cell().Element(Cell).AlignRight().Text(Money(line.LineTotal, invoice.Currency));
+                            table.Cell().Element(Cell).Text(item.Description);
+                            table.Cell().Element(Cell).AlignRight().Text(item.Quantity.ToString("0.###"));
+                            table.Cell().Element(Cell).AlignRight().Text(item.UnitPrice.ToString("N2"));
+                            table.Cell().Element(Cell).AlignRight().Text(item.LineTotal.ToString("N2"));
                         }
+                        static IContainer Cell(IContainer c) => c.BorderBottom(1).BorderColor(Colors.Grey.Lighten2).Padding(5);
                     });
-                    column.Item().AlignRight().Column(totals =>
-                    {
-                        totals.Item().Text($"Subtotal: {Money(invoice.Subtotal, invoice.Currency)}");
-                        totals.Item().Text($"Tax: {Money(invoice.TaxTotal, invoice.Currency)}");
-                        totals.Item().Text($"Total: {Money(invoice.Total, invoice.Currency)}").FontSize(15).Bold();
-                    });
-                    if (!string.IsNullOrWhiteSpace(invoice.Notes))
-                        column.Item().PaddingTop(12).Text($"Notes: {invoice.Notes}");
+                    column.Item().AlignRight().PaddingTop(15).Text($"Subtotal: {invoice.Currency} {invoice.Subtotal:N2}");
+                    column.Item().AlignRight().Text($"Tax: {invoice.Currency} {invoice.TaxTotal:N2}");
+                    column.Item().AlignRight().Text($"Total: {invoice.Currency} {invoice.Total:N2}").FontSize(14).Bold();
                 });
-                page.Footer().AlignCenter().Text("Generated by InvoiceX API").FontColor(Colors.Grey.Medium);
+                page.Footer().AlignCenter().Text("Generated by InvoiceX").FontSize(8).FontColor(Colors.Grey.Medium);
             });
         }).GeneratePdf();
-
-        static IContainer Head(IContainer c) => c.Background(Colors.Grey.Lighten3).Padding(6).DefaultTextStyle(x => x.SemiBold());
-        static IContainer Cell(IContainer c) => c.BorderBottom(1).BorderColor(Colors.Grey.Lighten2).Padding(6);
     }
-
-    private static string Money(decimal amount, string currency) =>
-        $"{currency} {amount:N2}";
 }
